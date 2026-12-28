@@ -2,6 +2,8 @@
 
 Crime news scraping, Khulna City bilingual filtering, and visual analytics pipeline (`2024-08-05` to `2026-12-14`) using `playwright-browser-manager`, `BeautifulSoup`, `pandas`, `matplotlib`, and `seaborn`.
 
+![Khulna City Spatial Crime Density Heatmap](assets/khulna_crime_heatmap.png)
+
 ## Project Structure
 
 - `setup_gmail_profile.py` — Optional persistent Chrome/Brave profile & Gmail cookie login setup via `BrowserManager`.
