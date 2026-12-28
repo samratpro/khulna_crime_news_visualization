@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
-from khulna_filters import extract_crime_types, extract_khulna_locations
+from khulna_filters import KHULNA_LOCATIONS, extract_crime_types, extract_khulna_locations
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -31,6 +31,29 @@ if hasattr(sys.stdout, "reconfigure"):
 INPUT_CSV = "khulna_news_stage2.csv"
 CLEAN_CSV = "khulna_city_crime_clean.csv"
 OUT_DIR = "visuals"
+
+LOC_BN: Dict[str, str] = {
+    name: str(info["bn"][0]) for name, info in KHULNA_LOCATIONS.items()
+}
+LOC_BN["Khulna City (General)"] = "খুলনা মহানগর (সাধারণ)"
+
+CRIME_BN: Dict[str, str] = {
+    "Murder / Homicide": "খুন / হত্যা",
+    "Arrest / Detention": "গ্রেপ্তার / আটক",
+    "Shooting / Gunfire": "গুলি / গোলাগুলি",
+    "Extortion": "চাঁদাবাজি",
+    "Snatching / Robbery": "ছিনতাই / ডাকাতি",
+    "Mob Violence": "গণপিটুনি",
+    "Assault / Clash": "হামলা / সংঘর্ষ",
+    "Arms & Explosives": "অস্ত্র ও বিস্ফোরক",
+    "Drugs / Narcotics": "মাদক",
+    "Rape / Sexual Assault": "ধর্ষণ / যৌন নির্যাতন",
+    "Abduction / Kidnapping": "অপহরণ",
+    "Theft / Burglary": "চুরি",
+    "Arson / Vandalism": "অগ্নিসংযোগ / ভাঙচুর",
+    "Case / Legal Action": "মামলা / আইনি ব্যবস্থা",
+    "Other Crimes": "অন্যান্য অপরাধ",
+}
 
 # Coordinates (lat, lon) for Khulna City locations
 KHULNA_COORDS: Dict[str, Tuple[float, float]] = {
@@ -160,15 +183,21 @@ def build_clean_dataset() -> pd.DataFrame:
 
 
 def generate_png_charts(df: pd.DataFrame) -> None:
-    """Create 4 high-resolution PNG figures in `visuals/`."""
+    """Create 5 high-resolution PNG figures with Bangla labels in `visuals/`."""
     sns.set_theme(style="whitegrid", context="notebook")
+    plt.rcParams["font.sans-serif"] = ["Noto Sans Bengali", "Nirmala UI", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+    plot_df = df.copy()
+    plot_df["loc_bn"] = plot_df["primary_location"].map(lambda x: LOC_BN.get(x, x))
+    plot_df["crime_bn"] = plot_df["primary_crime_type"].map(lambda x: CRIME_BN.get(x, x))
 
     # 1) Location x Crime Type Matrix Heatmap (exclude General for hotspot clarity, show top 15 specific areas)
-    spec = df[df["primary_location"] != "Khulna City (General)"]
-    top_locs = spec["primary_location"].value_counts().head(15).index.tolist()
-    top_crimes = df["primary_crime_type"].value_counts().head(8).index.tolist()
+    spec = plot_df[plot_df["primary_location"] != "Khulna City (General)"]
+    top_locs = spec["loc_bn"].value_counts().head(15).index.tolist()
+    top_crimes = plot_df["crime_bn"].value_counts().head(8).index.tolist()
 
-    ct_loc_crime = pd.crosstab(spec["primary_location"], spec["primary_crime_type"])
+    ct_loc_crime = pd.crosstab(spec["loc_bn"], spec["crime_bn"])
     ct_loc_crime = ct_loc_crime.reindex(index=top_locs, columns=top_crimes, fill_value=0)
 
     fig, ax = plt.subplots(figsize=(12, 7.5))
@@ -178,20 +207,20 @@ def generate_png_charts(df: pd.DataFrame) -> None:
         fmt="d",
         cmap="YlOrRd",
         linewidths=0.5,
-        cbar_kws={"label": "Number of Crime News Reports"},
+        cbar_kws={"label": "অপরাধ সংবাদের সংখ্যা"},
         ax=ax,
     )
-    ax.set_title("Khulna City Crime Heatmap: Location vs Crime Type (Top 15 Hotspots)", fontsize=14, fontweight="bold", pad=14)
-    ax.set_xlabel("Crime Type", fontsize=11)
-    ax.set_ylabel("Khulna City Location / Thana", fontsize=11)
-    plt.xticks(rotation=30, ha="right")
+    ax.set_title("খুলনা মহানগর অপরাধ হিটম্যাপ: এলাকা বনাম অপরাধের ধরন (শীর্ষ ১৫ এলাকা)", fontsize=14, fontweight="bold", pad=14)
+    ax.set_xlabel("অপরাধের ধরন", fontsize=11)
+    ax.set_ylabel("খুলনা মহানগর এলাকা / থানা", fontsize=11)
+    plt.xticks(rotation=25, ha="right")
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, "1_location_crime_heatmap.png"), dpi=300)
     plt.close(fig)
 
     # 2) Month x Crime Type Temporal Heatmap
-    timed = df[df["year_month"] != "Unknown"].copy()
-    ct_month = pd.crosstab(timed["primary_crime_type"], timed["year_month"])
+    timed = plot_df[plot_df["year_month"] != "Unknown"].copy()
+    ct_month = pd.crosstab(timed["crime_bn"], timed["year_month"])
     ct_month = ct_month.reindex(index=top_crimes, fill_value=0)
     ct_month = ct_month.reindex(sorted(ct_month.columns), axis=1)
 
@@ -200,34 +229,34 @@ def generate_png_charts(df: pd.DataFrame) -> None:
         ct_month,
         annot=True,
         fmt="d",
-        cmap="Rocket_r" if "Rocket_r" in plt.colormaps() else "magma_r",
+        cmap="rocket_r" if "rocket_r" in plt.colormaps() else "magma_r",
         linewidths=0.4,
-        cbar_kws={"label": "Article Count"},
+        cbar_kws={"label": "সংবাদের সংখ্যা"},
         ax=ax,
     )
-    ax.set_title("Khulna City Monthly Crime Intensity Heatmap (2024-08 to 2026-12)", fontsize=14, fontweight="bold", pad=14)
-    ax.set_xlabel("Month", fontsize=11)
-    ax.set_ylabel("Crime Type", fontsize=11)
+    ax.set_title("খুলনা মহানগর মাসভিত্তিক অপরাধ তীব্রতা হিটম্যাপ (২০২৪-০৮ থেকে ২০২৬-১২)", fontsize=14, fontweight="bold", pad=14)
+    ax.set_xlabel("মাস", fontsize=11)
+    ax.set_ylabel("অপরাধের ধরন", fontsize=11)
     plt.xticks(rotation=45, ha="right")
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, "2_month_crime_heatmap.png"), dpi=300)
     plt.close(fig)
 
     # 3) Top 15 Specific Khulna City Locations Stacked by Crime Type
-    top6_crimes = df["primary_crime_type"].value_counts().head(6).index.tolist()
-    spec_stacked = spec[spec["primary_location"].isin(top_locs)].copy()
-    spec_stacked["crime_group"] = spec_stacked["primary_crime_type"].where(
-        spec_stacked["primary_crime_type"].isin(top6_crimes), "Other Crimes"
+    top6_crimes = plot_df["crime_bn"].value_counts().head(6).index.tolist()
+    spec_stacked = spec[spec["loc_bn"].isin(top_locs)].copy()
+    spec_stacked["crime_group"] = spec_stacked["crime_bn"].where(
+        spec_stacked["crime_bn"].isin(top6_crimes), CRIME_BN["Other Crimes"]
     )
-    ct_stack = pd.crosstab(spec_stacked["primary_location"], spec_stacked["crime_group"])
+    ct_stack = pd.crosstab(spec_stacked["loc_bn"], spec_stacked["crime_group"])
     ct_stack = ct_stack.loc[ct_stack.sum(axis=1).sort_values(ascending=True).index]
 
     fig, ax = plt.subplots(figsize=(11.5, 7))
     ct_stack.plot(kind="barh", stacked=True, colormap="tab10", ax=ax, edgecolor="white", linewidth=0.5)
-    ax.set_title("Top 15 Khulna City Crime Hotspots (Stacked by Crime Type)", fontsize=14, fontweight="bold", pad=12)
-    ax.set_xlabel("Number of Crime Reports", fontsize=11)
-    ax.set_ylabel("Khulna City Area / Thana", fontsize=11)
-    ax.legend(title="Primary Crime Type", bbox_to_anchor=(1.02, 1), loc="upper left")
+    ax.set_title("শীর্ষ ১৫ খুলনা মহানগর অপরাধপ্রবণ এলাকা (অপরাধের ধরন অনুযায়ী)", fontsize=14, fontweight="bold", pad=12)
+    ax.set_xlabel("অপরাধ সংবাদের সংখ্যা", fontsize=11)
+    ax.set_ylabel("খুলনা মহানগর এলাকা / থানা", fontsize=11)
+    ax.legend(title="প্রধান অপরাধের ধরন", bbox_to_anchor=(1.02, 1), loc="upper left")
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, "3_top_locations_stacked.png"), dpi=300)
     plt.close(fig)
@@ -238,18 +267,18 @@ def generate_png_charts(df: pd.DataFrame) -> None:
     monthly_counts = timed["year_month"].value_counts().sort_index()
     ax1.plot(monthly_counts.index, monthly_counts.values, marker="o", linewidth=2.2, color="#d62728")
     ax1.fill_between(monthly_counts.index, monthly_counts.values, color="#d62728", alpha=0.15)
-    ax1.set_title("Monthly Khulna City Crime News Trend", fontsize=13, fontweight="bold")
-    ax1.set_xlabel("Month")
-    ax1.set_ylabel("Number of Articles")
+    ax1.set_title("মাসভিত্তিক খুলনা মহানগর অপরাধ সংবাদের ধারা", fontsize=13, fontweight="bold")
+    ax1.set_xlabel("মাস")
+    ax1.set_ylabel("সংবাদের সংখ্যা")
     ax1.tick_params(axis="x", rotation=45)
 
-    crime_counts = df["primary_crime_type"].value_counts().head(10).sort_values(ascending=True)
+    crime_counts = plot_df["crime_bn"].value_counts().head(10).sort_values(ascending=True)
     bars = ax2.barh(crime_counts.index, crime_counts.values, color=sns.color_palette("viridis", len(crime_counts)))
     for bar in bars:
         w = bar.get_width()
         ax2.text(w + 3, bar.get_y() + bar.get_height() / 2, f"{int(w)}", va="center", fontsize=9)
-    ax2.set_title("Crime Type Breakdown (All Khulna City)", fontsize=13, fontweight="bold")
-    ax2.set_xlabel("Number of Articles")
+    ax2.set_title("অপরাধের ধরন অনুযায়ী বিভাজন (খুলনা মহানগর)", fontsize=13, fontweight="bold")
+    ax2.set_xlabel("সংবাদের সংখ্যা")
     ax2.set_xlim(0, crime_counts.max() * 1.15)
 
     plt.tight_layout()
@@ -269,12 +298,12 @@ def generate_png_charts(df: pd.DataFrame) -> None:
         thresh=0.05,
         alpha=0.82,
         cbar=True,
-        cbar_kws={"label": "Spatial Crime Density"},
+        cbar_kws={"label": "ভৌগোলিক অপরাধ ঘনত্ব"},
         ax=ax,
     )
 
     hotspot_stats = (
-        geo.groupby(["primary_location", "lon", "lat"])
+        geo.groupby(["primary_location", "loc_bn", "lon", "lat"])
         .size()
         .reset_index(name="count")
         .sort_values("count", ascending=False)
@@ -291,14 +320,14 @@ def generate_png_charts(df: pd.DataFrame) -> None:
     )
 
     label_offsets = {
-        "Khulna University": (-48, 8),
-        "Nirala": (-4, -13),
+        "Khulna University": (-65, 8),
+        "Nirala": (-4, -14),
         "Tutpara": (6, 2),
     }
     for _, row in hotspot_stats.head(12).iterrows():
         dx, dy = label_offsets.get(row["primary_location"], (6, 4))
         ax.annotate(
-            f"{row['primary_location']} ({int(row['count'])})",
+            f"{row['loc_bn']} ({int(row['count'])})",
             xy=(row["lon"], row["lat"]),
             xytext=(dx, dy),
             textcoords="offset points",
@@ -309,16 +338,16 @@ def generate_png_charts(df: pd.DataFrame) -> None:
             zorder=5,
         )
 
-    ax.set_title("Khulna City Spatial Crime Density Heatmap (Lat / Lon KDE)", fontsize=14, fontweight="bold", pad=12)
-    ax.set_xlabel("Longitude (°E)", fontsize=11)
-    ax.set_ylabel("Latitude (°N)", fontsize=11)
+    ax.set_title("খুলনা মহানগর ভৌগোলিক অপরাধ ঘনত্ব হিটম্যাপ (অক্ষাংশ / দ্রাঘিমাংশ KDE)", fontsize=14, fontweight="bold", pad=12)
+    ax.set_xlabel("দ্রাঘিমাংশ (°পূর্ব)", fontsize=11)
+    ax.set_ylabel("অক্ষাংশ (°উত্তর)", fontsize=11)
     ax.set_xlim(89.48, 89.60)
     ax.set_ylim(22.775, 22.94)
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, "5_khulna_city_geo_kde_heatmap.png"), dpi=300)
     plt.close(fig)
 
-    print("Generated 5 high-DPI PNG charts in visuals/")
+    print("Generated 5 high-DPI PNG charts with Bangla labels in visuals/")
 
 
 def main() -> int:
