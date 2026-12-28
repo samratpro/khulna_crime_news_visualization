@@ -7,13 +7,16 @@ __pycache__/
 *$py.class
 *.egg-info/
 
-# Temporary / test / checkpoint artifacts
+# Temporary / test / checkpoint & output artifacts
 *.tmp
 *.log
 *.jsonl
 test_*.csv
 test_*.json
 scrape_checkpoint.json
+status.json
+stage2_status.json
+visuals/
 
 # OS & editor files
 .DS_Store
