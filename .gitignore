@@ -1,0 +1,23 @@
+# Python virtual environment & caches
+env/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Temporary / test / checkpoint artifacts
+*.tmp
+*.log
+*.jsonl
+test_*.csv
+test_*.json
+scrape_checkpoint.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.env
